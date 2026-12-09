@@ -1,0 +1,6 @@
+# Asiakasmateriaali ei kuulu repoon
+projektit/
+*.mp3
+*.m4a
+*.wav
+.DS_Store

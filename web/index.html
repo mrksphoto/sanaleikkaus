@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Litteraatin maalaus</title>
+<meta name="claude:search" content="Työkalu, jolla haastattelun litteraatista maalataan korostuskynällä leikkaukseen tulevat lauseet. Lauseita voi kuunnella, järjestää ja rajata sanatasolla, ja valinnan kesto lasketaan. Valmis leikkauslista kopioidaan aikakoodeineen. Muistuttaa paperista käsikirjoitusta ja korostuskynää, eräänlainen paperileikkaus (paper edit).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: työkalu kesken päivän, rauhallinen ja tarkka
+   IDEA: paperileikkaus – tulostettu litteraatti ja keltainen korostuskynä
+   PICTURE: litteraatti itse, maalatut lauseet hohtavat keltaisina
+   COLOUR/TYPE: paperinvalkoinen, muste, korostuskeltainen; Literata teksti, Figtree käyttöliittymä
+   LAYOUT: vasemmalla litteraatti, oikealla tarttuva leikkauspaneeli; puhelimella paneeli alhaalla */
+:root{color-scheme:light dark;--bg:light-dark(#f7f5ef,#15161a);--paper:light-dark(#fffefa,#1d1f24);--ink:light-dark(#1b1d22,#ecebe6);--mute:light-dark(#6b6f78,#9aa0aa);--line:light-dark(#e4e0d4,#30333a);--hi:light-dark(#ffe14d,#c9a800);--hiInk:#1b1d22;--play:light-dark(#0a5cff,#6f9dff);--I:light-dark(#0b4f8a,#8fc0ff);--M:light-dark(#8a5a00,#e0b060);--C:light-dark(#0b7a5a,#6fd6b0);--U:light-dark(#7a7a7a,#9a9a9a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--paper);padding:0 14px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--play);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(26px,3.4vw,38px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;font-size:14px}
+.chip[aria-pressed=false]{opacity:.45}
+.dot{width:10px;height:10px;border-radius:50%;background:currentColor}
+input[type=search]{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);width:200px}
+</style>
+<header>
+ <div><h1 id="h1">Litteraatin maalaus</h1>
+ <p>Napauta lausetta, niin se maalautuu mukaan leikkaukseen. ▶ toistaa lauseen äänen. Oikealla voit järjestää, rajata ja kopioida valinnan.</p></div>
+ <div class="tools" id="tools">
+  <span id="chips" class="tools"></span>
+  <input type="search" id="q" placeholder="Hae sanaa…" aria-label="Hae litteraatista">
+ </div>
+</header>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:20px;padding:8px max(4vw,16px) 120px;align-items:start}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(14px,2.4vw,28px);box-shadow:0 1px 0 var(--line),0 10px 30px -20px #0003}
+.clip{font-weight:800;font-size:13px;letter-spacing:.02em;color:var(--mute);margin:18px 0 6px;padding-top:12px;border-top:1px solid var(--line)}
+.clip:first-child{margin-top:0;border-top:0;padding-top:0}
+.row{display:grid;grid-template-columns:44px 74px minmax(0,1fr);gap:4px 10px;align-items:start;padding:4px 0}
+.row.hide{display:none}
+.row .pl{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-size:14px;border-color:transparent;background:transparent;color:var(--play)}
+.row .pl:hover{background:var(--line)}
+.meta{font-size:12px;color:var(--mute);line-height:1.25;padding-top:8px;font-variant-numeric:tabular-nums}
+.meta b{display:block;font-size:12px}
+.txt{font-family:Literata,Georgia,serif;font-size:17px;line-height:1.6;cursor:pointer;border-radius:4px;padding:4px 2px;-webkit-tap-highlight-color:transparent}
+.txt mark{background:none;color:inherit}
+.row.on .txt mark{background:linear-gradient(transparent 12%,var(--hi) 12%,var(--hi) 88%,transparent 88%);color:var(--hiInk)}
+.row.on .txt mark.cut{background:none;color:var(--mute);text-decoration:line-through}
+.txt .now{outline:2px solid var(--play);border-radius:3px}
+.txt .q{box-shadow:inset 0 -3px 0 var(--play)}
+.row .n{display:none}.row.on .n{display:inline-block;font:800 12px Figtree;background:var(--ink);color:var(--paper);border-radius:999px;padding:1px 7px;margin-right:6px;vertical-align:2px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.row{grid-template-columns:40px minmax(0,1fr)}.meta{grid-column:2;padding-top:0}.txt{grid-column:1/-1}}
+</style>
+<main>
+ <section class="sheet" id="sheet" aria-label="Litteraatti"><p class="meta">Ladataan litteraattia…</p></section>
+<style>
+aside{position:sticky;top:12px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;max-height:calc(100vh - 24px);display:flex;flex-direction:column;gap:12px}
+.sum{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.sum strong{font-size:clamp(32px,4vw,44px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.sum span{color:var(--mute);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+.bar .main{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
+#list{list-style:none;margin:0;padding:0;overflow:auto;display:flex;flex-direction:column;gap:8px;flex:1}
+#list li{border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 10px;background:var(--bg)}
+#list li.drag{opacity:.4}#list li.over{border-color:var(--play)}
+.lh{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.lh b{color:var(--ink)}.lh .sp{font-weight:800}
+.lh button{min-height:36px;height:36px;padding:0 9px;font-size:13px}
+.lh .grow{flex:1}
+.lw{font-family:Literata,Georgia,serif;font-size:15px;line-height:1.5;margin-top:4px}
+.lw i{font-style:normal;cursor:pointer;border-radius:3px;padding:0 1px}
+.lw i.cut{color:var(--mute);text-decoration:line-through}
+.lw i.now{background:var(--hi);color:var(--hiInk)}
+.hint{font-size:13px;color:var(--mute);margin:0}
+.empty{color:var(--mute);font-size:14px;text-align:center;padding:24px 8px;border:1px dashed var(--line);border-radius:10px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+#out{width:100%;min-height:120px;font:13px/1.4 ui-monospace,Menlo,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px;display:none}
+@media(max-width:900px){aside{position:static;max-height:none}}
+</style>
+ <aside aria-label="Leikkaus">
+  <div class="sum"><div><span>Leikkauksen kesto</span><br><strong id="dur">0:00</strong></div><span id="cnt">0 lausetta</span></div>
+  <div class="bar">
+   <button class="main" id="playAll">▶ Toista leikkaus</button>
+   <button id="copy">Kopioi valinta</button>
+  </div>
+  <div class="bar">
+   <span id="pres" class="bar"></span><button id="clear">Tyhjennä</button>
+  </div>
+  <div class="bar"><button id="mode" aria-pressed="false">Sanan napautus: rajaa</button></div>
+  <p class="hint">Raahaa tai siirrä ▲▼-napeilla. Rajaa: alkupuolen sana siirtää alkua, loppupuolen sana loppua. Yliviivaa: sana jää näkyviin mutta leikataan pois (myös Alt- tai Shift-napautus).</p>
+  <ol id="list"></ol>
+  <textarea id="out" readonly aria-label="Kopioitava leikkauslista"></textarea>
+ </aside>
+</main>
+<div id="toast" role="status"></div>
+<audio id="au" src="audio.mp3" preload="auto"></audio>
+<script>
+{
+const $=s=>document.querySelector(s), au=$('#au');
+let SPN={},SPC={};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let D=null, byId={}, sel=[], shown={}, q='', playing=null, queue=[];
+let KEY='copart-maalaus-v1';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({sel,shown}))}catch(e){}};
+const tc=(k,f)=>{const t=D.clips[k].start+f;const p=n=>String(n).padStart(2,'0');return p(Math.floor(t/90000))+':'+p(Math.floor(t/1500)%60)+':'+p(Math.floor(t/25)%60)+':'+p(t%25)};
+const mmss=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const rng=e=>{const it=byId[e.id];return e.r||[0,it.w.length-1]};
+const span=e=>{const it=byId[e.id],[a,b]=rng(e);return [it.w[a][1],it.w[b][2]]};
+const isX=(e,j)=>!!(e.x&&e.x.includes(j));
+// Yliviivatut sanat jakavat lauseen peräkkäisiksi pätkiksi (runs = sanaindeksivälit, spans = ruutuvälit)
+const runs=e=>{const [a,b]=rng(e),out=[];let st=null;for(let j=a;j<=b;j++){if(isX(e,j)){if(st!==null){out.push([st,j-1]);st=null}}else if(st===null)st=j}if(st!==null)out.push([st,b]);return out};
+const spans=e=>{const it=byId[e.id];return runs(e).map(([a,b])=>[it.w[a][1],it.w[b][2]])};
+const kept=e=>{const it=byId[e.id];return runs(e).map(([a,b])=>it.w.slice(a,b+1).map(w=>w[0]).join(' ')).join(' ')};
+const secs=e=>spans(e).reduce((s,[a,b])=>s+(b-a),0)/25;
+let strike=false;
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),1800)};
+
+function renderSheet(){
+  let h='',last='';
+  D.items.forEach(it=>{
+    if(it.k!==last){h+=`<div class="clip">${esc(D.clips[it.k].label)}</div>`;last=it.k}
+    h+=`<div class="row" id="r-${esc(it.id)}" data-id="${esc(it.id)}"><button class="pl" aria-label="Toista lause">▶</button><div class="meta"><b style="color:${SPC[it.sp]}">${SPN[it.sp]}</b>${tc(it.k,it.w[0][1]).slice(3)}</div><div class="txt" role="button" tabindex="0"><span class="n"></span>${it.w.map((w,i)=>`<mark data-i="${i}">${esc(w[0])}</mark>`).join(' ')}</div></div>`;
+  });
+  $('#sheet').innerHTML=h;
+}
+function paint(){
+  const ids=new Map(sel.map((e,i)=>[e.id,[i,e]]));
+  const qq=q.trim().toLowerCase();
+  document.querySelectorAll('.row').forEach(r=>{
+    const it=byId[r.dataset.id], s=ids.get(it.id);
+    r.classList.toggle('on',!!s);
+    r.querySelector('.n').textContent=s?s[0]+1:'';
+    const [a,b]=s?rng(s[1]):[0,it.w.length-1];
+    r.querySelectorAll('mark').forEach(m=>{const i=+m.dataset.i;m.classList.toggle('cut',!!s&&(i<a||i>b||isX(s[1],i)));m.classList.toggle('q',!!qq&&it.w[i][0].toLowerCase().includes(qq))});
+    const hit=!qq||it.w.some(w=>w[0].toLowerCase().includes(qq));
+    r.classList.toggle('hide',!shown[it.sp]||!hit);
+  });
+  const tot=sel.reduce((s,e)=>s+secs(e),0);
+  $('#dur').textContent=mmss(tot);$('#cnt').textContent=sel.length+' lausetta';
+  $('#list').innerHTML=sel.length?sel.map((e,i)=>{const it=byId[e.id],[a,b]=rng(e);
+    return `<li draggable="true" data-i="${i}"><div class="lh"><b>${i+1}.</b><span class="sp" style="color:${SPC[it.sp]}">${SPN[it.sp]}</span><span class="grow">${secs(e).toFixed(1).replace('.',',')} s · ${it.k}</span><button data-a="play" aria-label="Toista">▶</button><button data-a="up" aria-label="Ylös">▲</button><button data-a="down" aria-label="Alas">▼</button><button data-a="del" aria-label="Poista">✕</button></div><div class="lw">${it.w.map((w,j)=>`<i data-j="${j}" class="${j<a||j>b||isX(e,j)?'cut':''}">${esc(w[0])}</i>`).join(' ')}</div>${e.r||(e.x&&e.x.length)?'<div class="lh"><button data-a="reset">Palauta koko lause</button></div>':''}</li>`}).join('')
+    :'<li class="empty">Ei vielä valintoja. Napauta lauseita litteraatissa tai lataa v4-versio pohjaksi.</li>';
+  document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',shown[c.dataset.sp]?'true':'false'));
+  save();
+}
+function toggle(id){const i=sel.findIndex(e=>e.id===id);if(i>=0)sel.splice(i,1);else sel.push({id});paint()}
+
+function stopAll(){queue=[];playing=null;au.pause();document.querySelectorAll('.now').forEach(n=>n.classList.remove('now'));$('#playAll').textContent='▶ Toista leikkaus'}
+function playSeg(p){const e=p.e,it=byId[e.id],a=p.f0,b=p.f1;const o=D.clips[it.k].o;playing={e,it,o,end:o+b/25,a:o+a/25};
+  try{au.currentTime=playing.a;const p=au.play();if(p)p.catch(()=>toast('Ääntä ei voitu toistaa tässä näkymässä'))}catch(x){toast('Ääni ei ole vielä latautunut')}}
+function playList(list){stopAll();queue=list.flatMap(e=>spans(e).map(([f0,f1])=>({e,f0,f1})));if(!queue.length)return;$('#playAll').textContent='■ Pysäytä';playSeg(queue.shift())}
+function tick(){
+  if(playing&&!au.paused){const t=au.currentTime, it=playing.it, f=(t-playing.o)*25;
+    document.querySelectorAll('.now').forEach(n=>n.classList.remove('now'));
+    const j=it.w.findIndex(w=>f>=w[1]&&f<w[2]);
+    if(j>=0){const m=document.querySelector(`#r-${CSS.escape(it.id)} mark[data-i="${j}"]`);if(m)m.classList.add('now');
+      const li=[...document.querySelectorAll('#list li')].find(l=>sel[+l.dataset.i]?.id===it.id);if(li){const x=li.querySelector(`i[data-j="${j}"]`);if(x)x.classList.add('now')}}
+    if(t>=playing.end){if(queue.length)playSeg(queue.shift());else stopAll()}}
+  requestAnimationFrame(tick);
+}
+
+$('#sheet').addEventListener('click',ev=>{const r=ev.target.closest('.row');if(!r)return;
+  if(ev.target.closest('.pl')){const s=sel.find(e=>e.id===r.dataset.id)||{id:r.dataset.id};playList([s]);return}
+  if(ev.target.closest('.txt'))toggle(r.dataset.id)});
+$('#sheet').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.classList.contains('txt')){ev.preventDefault();toggle(ev.target.closest('.row').dataset.id)}});
+$('#list').addEventListener('click',ev=>{const li=ev.target.closest('li[data-i]');if(!li)return;const i=+li.dataset.i,e=sel[i];
+  const a=ev.target.closest('button')?.dataset.a;
+  if(a==='play')playList([e]);
+  else if(a==='up'&&i>0){[sel[i-1],sel[i]]=[sel[i],sel[i-1]];paint()}
+  else if(a==='down'&&i<sel.length-1){[sel[i+1],sel[i]]=[sel[i],sel[i+1]];paint()}
+  else if(a==='del'){sel.splice(i,1);paint()}
+  else if(a==='reset'){delete e.r;delete e.x;paint()}
+  else if(ev.target.matches('i[data-j]')&&(strike||ev.altKey||ev.shiftKey)){const j=+ev.target.dataset.j,[s0,s1]=rng(e);
+    if(j<s0||j>s1){toast('Sana on rajauksen ulkopuolella');return}
+    e.x=e.x||[];const k=e.x.indexOf(j);if(k>=0)e.x.splice(k,1);else e.x.push(j);if(!e.x.length)delete e.x;paint()}
+  else if(ev.target.matches('i[data-j]')){const j=+ev.target.dataset.j,[s0,s1]=rng(e);const n=byId[e.id].w.length-1;
+    let r=j<=(s0+s1)/2?[j,s1]:[s0,j];if(j<s0)r=[j,s1];if(j>s1)r=[s0,j];
+    if(r[0]===0&&r[1]===n)delete e.r;else e.r=r;paint()}
+});
+let dragI=null;
+$('#list').addEventListener('dragstart',ev=>{const li=ev.target.closest('li[data-i]');if(!li)return;dragI=+li.dataset.i;li.classList.add('drag');try{ev.dataTransfer.setData('text/plain',dragI)}catch(x){}});
+$('#list').addEventListener('dragover',ev=>{const li=ev.target.closest('li[data-i]');if(!li)return;ev.preventDefault();document.querySelectorAll('#list li.over').forEach(l=>l.classList.remove('over'));li.classList.add('over')});
+$('#list').addEventListener('drop',ev=>{const li=ev.target.closest('li[data-i]');if(!li||dragI===null)return;ev.preventDefault();const to=+li.dataset.i;const [m]=sel.splice(dragI,1);sel.splice(to,0,m);dragI=null;paint()});
+$('#list').addEventListener('dragend',()=>{dragI=null;paint()});
+$('#playAll').addEventListener('click',()=>{if(playing){stopAll();return}playList(sel)});
+$('#mode').addEventListener('click',()=>{strike=!strike;$('#mode').textContent='Sanan napautus: '+(strike?'yliviivaa':'rajaa');$('#mode').setAttribute('aria-pressed',strike)});
+const preset=v=>{sel=D.presets[v].map(e=>({...e}));paint();toast(v+' ladattu pohjaksi')};
+$('#pres').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)preset(b.dataset.p)});
+$('#clear').onclick=()=>{sel=[];stopAll();paint()};
+$('#chips').addEventListener('click',ev=>{const c=ev.target.closest('.chip');if(!c)return;shown[c.dataset.sp]=shown[c.dataset.sp]?0:1;paint()});
+$('#q').addEventListener('input',ev=>{q=ev.target.value;paint()});
+$('#copy').addEventListener('click',async()=>{
+  const tot=sel.reduce((s,e)=>s+secs(e),0);
+  const txt=[D.name+'-leikkaus, '+sel.length+' lausetta, '+mmss(tot)].concat(sel.map((e,i)=>{const it=byId[e.id];
+    return `${i+1}. ${it.k} ${spans(e).map(([f0,f1])=>tc(it.k,f0)+'–'+tc(it.k,f1)).join(' + ')} (${secs(e).toFixed(1).replace('.',',')} s) ${SPN[it.sp]}: ${kept(e)}`})).join('\n');
+  const o=$('#out');o.value=txt;o.style.display='block';
+  try{await navigator.clipboard.writeText(txt);toast('Valinta kopioitu – liitä se keskusteluun')}catch(x){o.select();toast('Kopioi teksti laatikosta')}
+});
+
+function init(d){D=d;byId={};sel=[];D.items.forEach(it=>byId[it.id]=it);
+  KEY='maalaus-'+D.name;if(D.name==='Copart')KEY='copart-maalaus-v1';
+  document.title=D.title;$('#h1').textContent=D.title;
+  SPN={};SPC={};for(const [k,v] of Object.entries(D.speakers)){SPN[k]=v.n;SPC[k]=v.c;shown[k]=1}
+  $('#chips').innerHTML=Object.entries(D.speakers).map(([k,v])=>`<button class="chip" data-sp="${esc(k)}" aria-pressed="true" style="color:${esc(v.c)}"><span class="dot"></span>${esc(v.n)}</button>`).join('');
+  $('#pres').innerHTML=Object.keys(D.presets||{}).map(k=>`<button data-p="${esc(k)}">Lataa ${esc(k)}</button>`).join('');
+  try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){sel=(s.sel||[]).filter(e=>byId[e.id]);Object.assign(shown,s.shown||{})}}catch(e){}
+  renderSheet();paint();if(!init.ran){init.ran=1;requestAnimationFrame(tick)}}
+// Projektin avaus omalta koneelta: tiedostot eivät lähde selaimesta mihinkään.
+const opener=`<div class="empty" style="margin:24px 0"><p><b>Avaa projekti</b></p><p>Valitse projektin <code>data.json</code> ja äänitiedosto (mp3/m4a/wav). Tiedostot pysyvät omalla koneellasi.</p><p><input type="file" id="pick" multiple accept=".json,audio/*"></p></div>`;
+function openFiles(files){let n=0;[...files].forEach(f=>{
+  if(/\.json$/i.test(f.name)){n++;f.text().then(t=>{try{init(JSON.parse(t))}catch(e){toast('data.json ei ole kelvollinen')}})}
+  else if(f.type.startsWith('audio')||/\.(mp3|m4a|wav|aac)$/i.test(f.name)){n++;au.src=URL.createObjectURL(f)}});
+  if(!n)toast('Valitse data.json ja äänitiedosto')}
+document.addEventListener('change',e=>{if(e.target.id==='pick')openFiles(e.target.files)});
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)openFiles(e.dataTransfer.files)});
+// Valinnan vienti koneluettavana: tyokalut/ ja resolve/ -skriptit lukevat tämän.
+const dl=document.createElement('button');dl.textContent='Tallenna leikkaus.json';$('#copy').after(dl);
+dl.addEventListener('click',()=>{if(!D||!sel.length){toast('Ei valintaa');return}
+  const out={name:D.name,fps:D.fps||25,segments:sel.flatMap(e=>{const it=byId[e.id];return runs(e).map(([a,b],n)=>({id:e.id+(n?'~'+n:''),clip:it.k,sp:it.sp,src_in:it.w[a][1],src_out:it.w[b][2],text:it.w.slice(a,b+1).map(w=>w[0]).join(' ')}))})};
+  const u=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download=(D.name||'leikkaus')+'_leikkaus.json';l.click();URL.revokeObjectURL(u)});
+const qs=new URLSearchParams(location.search).get('p');const base=qs?qs.replace(/\/?$/,'/'):'';
+if(base)au.src=base+'audio.mp3';
+fetch(base+'data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(init)
+ .catch(()=>{$('#sheet').innerHTML=opener});
+}
+</script>
+</body>
+</html>
