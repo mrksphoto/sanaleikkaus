@@ -11,7 +11,8 @@ Syntyi joulukuussa 2026 TM Copart- ja RM Akkulumilapiot -videoiden leikkauksessa
 |---|---|---|
 | `web/index.html` | Maalaussivu: litteraatti, ääni, puhujat, valinta, järjestys, sanatason rajaus | käytössä kahdessa projektissa |
 | `resolve/vie_litteraatti.py` + `tyokalut/tuo_litteraatti.py` | Litteraatin tuonti Resolvesta: data.json + audio.mp3 | testattu Copartin klipeillä |
-| `web/api.php` + `tyokalut/julkaise.py` | Jakaminen linkillä, tallennus palvelimelle, hallintanäkymä | testattu paikallisella PHP-palvelimella |
+| `web/api.php` | Tallennus palvelimelle, henkilölinkit, hallintanäkymä | testattu paikallisella PHP-palvelimella |
+| `resolve/Sanaleikkaus.py` | Resolven valikkokomento: julkaisu ja leikkauksen haku | osat testattu, kokonaisuus ei vielä oikealla palvelimella |
 | `tyokalut/tekstitys.py` | .srt leikkauksesta (seuraa leikkausta, max 2 × 42 merkkiä) | testattu |
 | `tyokalut/tiivista_srt.py` | .srt:n uudelleenajastus, kun taukoja poistetaan | testattu (tuottaa saman kuin Copart v7) |
 | `resolve/*.py` | Resolve-skriptit: segmenttien vienti, leikkaus aikajanalle, markerit poistoiksi | koottu istunnossa ajetuista komennoista, ei vielä ajettu erillisinä tiedostoina |
@@ -43,20 +44,30 @@ Syntyi joulukuussa 2026 TM Copart- ja RM Akkulumilapiot -videoiden leikkauksessa
 
 ## Jakaminen toimittajalle tai ohjaajalle
 
-Vaatii oman palvelimen, jossa on PHP (esim. webhotelli). Ei kirjautumista: arvaamaton linkki on avain.
+Vaatii oman palvelimen, jossa on PHP (esim. webhotelli). Ei kirjautumista: arvaamattomat linkit ovat avaimia.
 
-1. `python3 tyokalut/julkaise.py projektit/Nimi --osoite https://oma.palvelin/sanaleikkaus`
-   tekee kansion `julkaisu/` ja tulostaa kaksi linkkiä. Linkit tallentuvat myös kansioon `julkaisu_linkit/`,
-   jota ei siirretä palvelimelle (siinä on hallinta-avain).
-2. Siirrä `julkaisu/`-kansion sisältö palvelimelle (esim. Cyberduck).
-3. **Toimittajan linkki** (`?p=tunniste`): valinta tallentuu automaattisesti, ja "Lähetä leikkaus" merkitsee sen valmiiksi.
-4. **Hallintalinkki** (`?p=tunniste&admin=avain`): näet kaikkien tallennukset (luonnokset ja lähetetyt), voit avata ne
-   sivulla ja kopioida Resolve-linkin. Liitä linkki `resolve/leikkaus_aikajanalle.py`:n `LEIKKAUS`-kohtaan,
-   niin leikkaus rakentuu aikajanalle.
-5. Kun työ on valmis, poista palvelimelta kansio `p/tunniste/`.
+**Käyttöönotto kerran:** siirrä palvelimelle `web/index.html`, `web/api.php` ja `paaavain.php`
+(sisältö `<?php return 'pitkä-satunnainen-avain';`). Sama avain ja palvelimen osoite annetaan Resolve-skriptille.
 
-"Jaa valinta linkkinä" toimii ilman palvelintakin: valinta kulkee osoitteessa. Yhdistettynä toimittajan linkkiin
-sillä voi lähettää oman pohjaehdotuksen.
+**Resolvesta (Workspace > Scripts > Sanaleikkaus):**
+1. *Julkaise*: valitse kansio, jonka klipit on litteroitu. Skripti vie litteraatin, renderöi äänen, lähettää
+   projektin palvelimelle ja avaa hallintanäkymän.
+2. Hallinnassa *Luo linkki* jokaiselle henkilölle. Henkilökohtaisella linkillä valinta säilyy kaikilla laitteilla;
+   jos kahdella laitteella muokataan yhtä aikaa, sivu kysyy kumpi versio jää.
+3. *Hae leikkaus*: Päivitä, valitse tallennus ja Rakenna aikajana.
+
+Skripti asennetaan kopioimalla `resolve/Sanaleikkaus.py` kansioon
+`~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility/`.
+Asetukset ja julkaistujen projektien lista ovat kansiossa `~/Library/Application Support/Sanaleikkaus/`.
+
+**Ilman Resolve-skriptiä:** `tyokalut/julkaise.py projektit/Nimi --osoite https://oma.palvelin/sanaleikkaus`
+tekee `julkaisu/`-kansion käsin siirrettäväksi, ja hallinnan "Kopioi Resolve-linkki" käy
+`resolve/leikkaus_aikajanalle.py`:n `LEIKKAUS`-kohtaan.
+
+Avaimet: pääavaimella luodaan projekteja, projektin hallinta-avaimella luetaan tallennukset ja luodaan linkkejä,
+henkilölinkillä luetaan ja tallennetaan vain oma valinta. Kun työ on valmis, poista palvelimelta `p/tunniste/`.
+
+"Jaa valinta linkkinä" toimii ilman palvelintakin: valinta kulkee osoitteessa.
 
 ## data.json
 

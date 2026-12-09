@@ -248,32 +248,58 @@ const cleanSel=a=>(Array.isArray(a)?a:[]).filter(e=>e&&byId[e.id]).map(e=>{const
 function fromHash(){const m=location.hash.match(/s=([\w-]+)/);if(!m)return;try{sel=cleanSel(b64d(m[1]));paint();toast('Jaettu valinta ladattu')}catch(e){toast('Linkin valintaa ei voitu lukea')}
   history.replaceState(null,'',location.pathname+location.search)}
 $('#share').addEventListener('click',async()=>{if(!sel.length){toast('Ei valintaa');return}
-  const q=new URLSearchParams(location.search);q.delete('admin');const u=location.origin+location.pathname+(q.toString()?'?'+q:'')+'#s='+b64e(sel);
+  const q=new URLSearchParams(location.search);q.delete('admin');q.delete('u');const u=location.origin+location.pathname+(q.toString()?'?'+q:'')+'#s='+b64e(sel);
   const o=$('#out');o.value=u;o.style.display='block';try{await navigator.clipboard.writeText(u);toast('Linkki kopioitu')}catch(x){o.select();toast('Kopioi linkki laatikosta')}});
-// Palvelintila: valinta tallentuu projektin kansioon (api.php), hallintanäkymä lukee ne avaimella
-let autosave=null,client=null,lastSent='';
-const payload=sub=>({client,who:$('#who').value,submitted:!!sub,secs:sel.reduce((s,e)=>s+secs(e),0),sel,segments:segs(),name:D.name,fps:D.fps||25});
-const post=sub=>fetch('api.php?p='+PID+'&a=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload(sub))}).then(r=>{if(!r.ok)throw 0;return r.json()});
+// Palvelintila: valinta tallentuu projektin kansioon (api.php). Henkilölinkillä (u=) sama valinta kaikilla laitteilla.
+const U=PID?Q.get('u'):null;
+let autosave=null,client=null,lastSent='',rev=0,blocked=false;
+const hm=()=>new Date().toLocaleTimeString('fi-FI',{hour:'2-digit',minute:'2-digit'});
+const apiU=a=>'api.php?p='+PID+'&a='+a+(U?'&u='+encodeURIComponent(U):'');
+const payload=(sub,force)=>({client,who:$('#who').value,submitted:!!sub,force:!!force,rev,secs:sel.reduce((s,e)=>s+secs(e),0),sel,segments:segs(),name:D.name,fps:D.fps||25});
+const post=(sub,force)=>fetch(apiU('save'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload(sub,force))}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw{status:r.status,j};rev=j.rev||rev;return j});
 function serverMode(){
+  const msg=$('#srvmsg'),say=t=>{msg.textContent=t};msg.hidden=false;$('#srv').hidden=false;
   try{client=localStorage.getItem('sl-client');if(!client){client=[...crypto.getRandomValues(new Uint8Array(10))].map(b=>b.toString(36).padStart(2,'0')).join('').slice(0,16);localStorage.setItem('sl-client',client)}$('#who').value=localStorage.getItem('sl-who')||''}catch(e){client=client||Math.random().toString(36).slice(2).padEnd(12,'0')}
-  $('#srv').hidden=false;const msg=$('#srvmsg');msg.hidden=false;msg.textContent='Valintasi tallentuu automaattisesti. Paina Lähetä, kun leikkaus on valmis.';
   $('#who').addEventListener('input',()=>{try{localStorage.setItem('sl-who',$('#who').value)}catch(e){}});
-  let t=null;autosave=()=>{const cur=JSON.stringify(sel);if(cur===lastSent||(!sel.length&&!lastSent))return;clearTimeout(t);
-    t=setTimeout(()=>post(false).then(()=>{lastSent=cur;msg.textContent='Tallennettu '+new Date().toLocaleTimeString('fi-FI',{hour:'2-digit',minute:'2-digit'})}).catch(()=>{msg.textContent='Tallennus palvelimelle ei onnistunut. Valinta on tallessa tässä selaimessa.'}),2000)};
-  $('#send').addEventListener('click',()=>{if(!sel.length){toast('Ei valintaa');return}post(true).then(()=>{lastSent=JSON.stringify(sel);msg.textContent='Lähetetty '+new Date().toLocaleTimeString('fi-FI',{hour:'2-digit',minute:'2-digit'});toast('Leikkaus lähetetty')}).catch(()=>toast('Lähetys ei onnistunut'))});
-  autosave()}
+  const conflict=()=>{blocked=true;msg.innerHTML='Toisella laitteella on tallennettu uudempi versio. <button data-c="load">Lataa uusin</button> <button data-c="force">Korvaa tällä</button>'};
+  const fail=e=>{if(e&&e.status===409)conflict();else say('Tallennus palvelimelle ei onnistunut. Valinta on tallessa tässä selaimessa.')};
+  const pull=first=>fetch(apiU('load')).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(r=>{
+    $('#who').value=r.name;$('#who').readOnly=true;
+    const dirty=JSON.stringify(sel)!==lastSent;
+    if(first||(r.rev>rev&&!dirty)){if(r.rev>0||first){if(r.rev>0)sel=cleanSel(r.sel);rev=r.rev;lastSent=JSON.stringify(sel);blocked=false;paint()}
+      say(r.rev?'Valintasi ladattu. Se tallentuu automaattisesti ja on käytössä kaikilla laitteillasi tällä linkillä.':'Valintasi tallentuu automaattisesti ja on käytössä kaikilla laitteillasi tällä linkillä.')}
+    else if(r.rev>rev&&dirty)conflict()});
+  msg.addEventListener('click',ev=>{const c=ev.target.dataset&&ev.target.dataset.c;if(!c)return;
+    if(c==='load'){lastSent=JSON.stringify(sel);rev=-1;pull(false).then(()=>{})}
+    else post(false,true).then(()=>{blocked=false;lastSent=JSON.stringify(sel);say('Tallennettu '+hm())}).catch(fail)});
+  let t=null;const arm=()=>{autosave=()=>{const cur=JSON.stringify(sel);if(blocked||cur===lastSent||(!sel.length&&!lastSent))return;clearTimeout(t);
+    t=setTimeout(()=>post(false).then(()=>{lastSent=cur;say('Tallennettu '+hm())}).catch(fail),2000)}};
+  $('#send').addEventListener('click',()=>{if(!sel.length){toast('Ei valintaa');return}clearTimeout(t);post(true,blocked?false:undefined).then(()=>{lastSent=JSON.stringify(sel);say('Lähetetty '+hm());toast('Leikkaus lähetetty')}).catch(e=>{fail(e);toast('Lähetys ei onnistunut')})});
+  if(U){sel=[];lastSent='[]';pull(true).then(()=>{arm();fromHash()}).catch(c=>{say(c===403?'Tämä linkki ei ole enää voimassa.':'Palvelimeen ei saatu yhteyttä.');$('#srv').hidden=true});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&autosave)pull(false).catch(()=>{})})}
+  else{say('Valintasi tallentuu automaattisesti. Paina Lähetä, kun leikkaus on valmis.');arm();autosave()}}
 function adminMode(){const box=$('#adm');box.hidden=false;
-  const api=(a,f)=>'api.php?p='+PID+'&a='+a+'&k='+encodeURIComponent(ADMIN)+(f?'&f='+encodeURIComponent(f):'');
+  const api=(a,x)=>'api.php?p='+PID+'&a='+a+'&k='+encodeURIComponent(ADMIN)+(x||'');
+  const ulink=u=>location.origin+location.pathname+'?p='+PID+'&u='+encodeURIComponent(u);
+  const when=t=>new Date(t).toLocaleString('fi-FI',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
+  const copy=async(u,ok)=>{const o=$('#out');o.value=u;o.style.display='block';try{await navigator.clipboard.writeText(u);toast(ok)}catch(x){o.select();toast('Kopioi linkki laatikosta')}};
   const load=()=>fetch(api('list')).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{
-    box.innerHTML='<div class="lh"><b>Hallinta: tallennetut leikkaukset</b><span class="grow"></span><button data-a="refresh">Päivitä</button></div>'+(d.saves.length?'<ol style="list-style:none;padding:0;margin:8px 0">'+d.saves.map(v=>`<li data-f="${esc(v.file)}" style="padding:8px 0;border-top:1px solid var(--line)"><div class="lh"><b>${esc(v.who||'Nimetön')}</b><span class="grow">${v.submitted?'lähetetty':'luonnos'} · ${new Date(v.time).toLocaleString('fi-FI',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})} · ${v.count} lausetta · ${mmss(v.secs)}</span></div><div class="lh"><button data-a="open">Avaa</button><button data-a="link">Kopioi Resolve-linkki</button></div></li>`).join('')+'</ol>':'<p class="hint">Ei vielä tallennuksia.</p>')})
+    box.innerHTML='<div class="lh"><b>Hallinta</b><span class="grow"></span><button data-a="refresh">Päivitä</button></div>'
+     +'<div class="bar"><input id="newu" placeholder="Nimi, esim. toimittaja" aria-label="Uuden henkilön nimi" style="flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:transparent;color:inherit"><button data-a="add">Luo linkki</button></div>'
+     +(d.users.length?'<ul style="list-style:none;padding:0;margin:4px 0">'+d.users.map(v=>`<li data-u="${esc(v.u)}" class="lh" style="padding:4px 0"><span class="grow">${esc(v.name)}</span><button data-a="ucopy">Kopioi linkki</button><a href="${esc(ulink(v.u))}" target="_blank" rel="noopener">Avaa</a></li>`).join('')+'</ul>':'<p class="hint">Luo jokaiselle oma linkki: valinta säilyy silloin kaikilla hänen laitteillaan.</p>')
+     +'<div class="lh" style="margin-top:8px"><b>Tallennetut leikkaukset</b></div>'
+     +(d.saves.length?'<ol style="list-style:none;padding:0;margin:4px 0">'+d.saves.map(v=>`<li data-f="${esc(v.file)}" style="padding:8px 0;border-top:1px solid var(--line)"><div class="lh"><b>${esc(v.who||'Nimetön')}</b><span class="grow">${v.submitted?'lähetetty':'luonnos'} · ${when(v.time)} · ${v.count} lausetta · ${mmss(v.secs)}</span></div><div class="lh"><button data-a="open">Avaa tässä</button><button data-a="link">Kopioi Resolve-linkki</button></div></li>`).join('')+'</ol>':'<p class="hint">Ei vielä tallennuksia.</p>')})
    .catch(c=>{box.innerHTML='<p class="hint">Hallintanäkymää ei voitu avata'+(c===403?': avain ei kelpaa.':'.')+'</p>'});
-  box.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const f=b.closest('li')?.dataset.f;
-    if(b.dataset.a==='refresh')load();
-    else if(b.dataset.a==='open')fetch(api('get',f)).then(r=>r.json()).then(r=>{sel=cleanSel(r.sel);paint();toast('Avattu: '+(r.who||'Nimetön'))});
-    else if(b.dataset.a==='link'){const u=new URL(api('leikkaus',f),location.href).href;const o=$('#out');o.value=u;o.style.display='block';try{await navigator.clipboard.writeText(u);toast('Resolve-linkki kopioitu')}catch(x){o.select();toast('Kopioi linkki laatikosta')}}});
+  box.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const li=b.closest('li'),f=li&&li.dataset.f,a=b.dataset.a;
+    if(a==='refresh')load();
+    else if(a==='add'){const n=$('#newu').value.trim();if(!n){toast('Kirjoita nimi');return}fetch(api('adduser','&name='+encodeURIComponent(n))).then(r=>{if(!r.ok)throw 0;return r.json()}).then(r=>{copy(ulink(r.u),'Linkki luotu ja kopioitu: '+r.name);load()}).catch(()=>toast('Linkin luonti ei onnistunut'))}
+    else if(a==='ucopy')copy(ulink(li.dataset.u),'Linkki kopioitu');
+    else if(a==='open')fetch(api('get','&f='+encodeURIComponent(f))).then(r=>r.json()).then(r=>{sel=cleanSel(r.sel);paint();toast('Avattu: '+(r.who||'Nimetön'))});
+    else if(a==='link')copy(new URL(api('leikkaus','&f='+encodeURIComponent(f)),location.href).href,'Resolve-linkki kopioitu')});
   load()}
-function ready(d){init(d);if(ADMIN){KEY+='-hallinta';sel=[];try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)sel=cleanSel(s.sel)}catch(e){}paint();adminMode()}else if(PID)serverMode();fromHash()}
-if(base)au.src=base+'audio.mp3';
+function ready(d){init(d);if(base)au.src=base+(d.audio||'audio.mp3');
+  if(ADMIN){KEY+='-hallinta';sel=[];try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)sel=cleanSel(s.sel)}catch(e){}paint();adminMode();fromHash()}
+  else if(PID){serverMode();if(!U)fromHash()}else fromHash()}
 fetch(base+'data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(ready)
  .catch(()=>{$('#sheet').innerHTML=opener});
 window.addEventListener('hashchange',()=>{if(D)fromHash()});
