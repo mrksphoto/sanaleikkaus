@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
 <style>
+[hidden]{display:none!important}
 /* VOICE: työkalu kesken päivän, rauhallinen ja tarkka
    IDEA: paperileikkaus – tulostettu litteraatti ja keltainen korostuskynä
    PICTURE: litteraatti itse, maalatut lauseet hohtavat keltaisina
@@ -98,6 +99,10 @@ aside{position:sticky;top:12px;background:var(--paper);border:1px solid var(--li
   <div class="bar">
    <span id="pres" class="bar"></span><button id="clear">Tyhjennä</button>
   </div>
+  <div class="bar"><button id="share">Jaa valinta linkkinä</button></div>
+  <div class="bar" id="srv" hidden><input id="who" placeholder="Nimesi" aria-label="Nimesi" style="flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:transparent;color:inherit"><button class="main" id="send">Lähetä leikkaus</button></div>
+  <p class="hint" id="srvmsg" hidden></p>
+  <div id="adm" hidden></div>
   <div class="bar"><button id="mode" aria-pressed="false">Sanan napautus: rajaa</button></div>
   <p class="hint">Raahaa tai siirrä ▲▼-napeilla. Rajaa: alkupuolen sana siirtää alkua, loppupuolen sana loppua. Yliviivaa: sana jää näkyviin mutta leikataan pois (myös Alt- tai Shift-napautus).</p>
   <ol id="list"></ol>
@@ -113,7 +118,7 @@ let SPN={},SPC={};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let D=null, byId={}, sel=[], shown={}, q='', playing=null, queue=[];
 let KEY='copart-maalaus-v1';
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({sel,shown}))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({sel,shown}))}catch(e){}if(typeof autosave==='function')autosave()};
 const tc=(k,f)=>{const t=D.clips[k].start+f;const p=n=>String(n).padStart(2,'0');return p(Math.floor(t/90000))+':'+p(Math.floor(t/1500)%60)+':'+p(Math.floor(t/25)%60)+':'+p(t%25)};
 const mmss=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const rng=e=>{const it=byId[e.id];return e.r||[0,it.w.length-1]};
@@ -227,14 +232,51 @@ document.addEventListener('change',e=>{if(e.target.id==='pick')openFiles(e.targe
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer&&e.dataTransfer.files.length)openFiles(e.dataTransfer.files)});
 // Valinnan vienti koneluettavana: tyokalut/ ja resolve/ -skriptit lukevat tämän.
+const segs=()=>sel.flatMap(e=>{const it=byId[e.id];return runs(e).map(([a,b],n)=>({id:e.id+(n?'~'+n:''),clip:it.k,file:D.clips[it.k].file||'',sp:it.sp,src_in:it.w[a][1],src_out:it.w[b][2],text:it.w.slice(a,b+1).map(w=>w[0]).join(' ')}))});
 const dl=document.createElement('button');dl.textContent='Tallenna leikkaus.json';$('#copy').after(dl);
 dl.addEventListener('click',()=>{if(!D||!sel.length){toast('Ei valintaa');return}
-  const out={name:D.name,fps:D.fps||25,segments:sel.flatMap(e=>{const it=byId[e.id];return runs(e).map(([a,b],n)=>({id:e.id+(n?'~'+n:''),clip:it.k,sp:it.sp,src_in:it.w[a][1],src_out:it.w[b][2],text:it.w.slice(a,b+1).map(w=>w[0]).join(' ')}))})};
+  const out={name:D.name,fps:D.fps||25,segments:segs()};
   const u=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download=(D.name||'leikkaus')+'_leikkaus.json';l.click();URL.revokeObjectURL(u)});
-const qs=new URLSearchParams(location.search).get('p');const base=qs?qs.replace(/\/?$/,'/'):'';
+const Q=new URLSearchParams(location.search),qs=Q.get('p');
+// ?p=tunniste (pelkkä tunniste) = palvelimella julkaistu projekti kansiossa p/tunniste/, muuten polku kansioon
+const PID=qs&&/^[a-z0-9][a-z0-9-]{5,80}$/.test(qs)?qs:null, ADMIN=PID?Q.get('admin'):null;
+const base=PID?'p/'+PID+'/':qs?qs.replace(/\/?$/,'/'):'';
+const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=t=>JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/')))));
+const cleanSel=a=>(Array.isArray(a)?a:[]).filter(e=>e&&byId[e.id]).map(e=>{const o={id:e.id};if(Array.isArray(e.r))o.r=e.r;if(Array.isArray(e.x)&&e.x.length)o.x=e.x;return o});
+// Jaettu valinta osoitteessa (#s=...): toimii myös ilman palvelinta
+function fromHash(){const m=location.hash.match(/s=([\w-]+)/);if(!m)return;try{sel=cleanSel(b64d(m[1]));paint();toast('Jaettu valinta ladattu')}catch(e){toast('Linkin valintaa ei voitu lukea')}
+  history.replaceState(null,'',location.pathname+location.search)}
+$('#share').addEventListener('click',async()=>{if(!sel.length){toast('Ei valintaa');return}
+  const q=new URLSearchParams(location.search);q.delete('admin');const u=location.origin+location.pathname+(q.toString()?'?'+q:'')+'#s='+b64e(sel);
+  const o=$('#out');o.value=u;o.style.display='block';try{await navigator.clipboard.writeText(u);toast('Linkki kopioitu')}catch(x){o.select();toast('Kopioi linkki laatikosta')}});
+// Palvelintila: valinta tallentuu projektin kansioon (api.php), hallintanäkymä lukee ne avaimella
+let autosave=null,client=null,lastSent='';
+const payload=sub=>({client,who:$('#who').value,submitted:!!sub,secs:sel.reduce((s,e)=>s+secs(e),0),sel,segments:segs(),name:D.name,fps:D.fps||25});
+const post=sub=>fetch('api.php?p='+PID+'&a=save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload(sub))}).then(r=>{if(!r.ok)throw 0;return r.json()});
+function serverMode(){
+  try{client=localStorage.getItem('sl-client');if(!client){client=[...crypto.getRandomValues(new Uint8Array(10))].map(b=>b.toString(36).padStart(2,'0')).join('').slice(0,16);localStorage.setItem('sl-client',client)}$('#who').value=localStorage.getItem('sl-who')||''}catch(e){client=client||Math.random().toString(36).slice(2).padEnd(12,'0')}
+  $('#srv').hidden=false;const msg=$('#srvmsg');msg.hidden=false;msg.textContent='Valintasi tallentuu automaattisesti. Paina Lähetä, kun leikkaus on valmis.';
+  $('#who').addEventListener('input',()=>{try{localStorage.setItem('sl-who',$('#who').value)}catch(e){}});
+  let t=null;autosave=()=>{const cur=JSON.stringify(sel);if(cur===lastSent||(!sel.length&&!lastSent))return;clearTimeout(t);
+    t=setTimeout(()=>post(false).then(()=>{lastSent=cur;msg.textContent='Tallennettu '+new Date().toLocaleTimeString('fi-FI',{hour:'2-digit',minute:'2-digit'})}).catch(()=>{msg.textContent='Tallennus palvelimelle ei onnistunut. Valinta on tallessa tässä selaimessa.'}),2000)};
+  $('#send').addEventListener('click',()=>{if(!sel.length){toast('Ei valintaa');return}post(true).then(()=>{lastSent=JSON.stringify(sel);msg.textContent='Lähetetty '+new Date().toLocaleTimeString('fi-FI',{hour:'2-digit',minute:'2-digit'});toast('Leikkaus lähetetty')}).catch(()=>toast('Lähetys ei onnistunut'))});
+  autosave()}
+function adminMode(){const box=$('#adm');box.hidden=false;
+  const api=(a,f)=>'api.php?p='+PID+'&a='+a+'&k='+encodeURIComponent(ADMIN)+(f?'&f='+encodeURIComponent(f):'');
+  const load=()=>fetch(api('list')).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{
+    box.innerHTML='<div class="lh"><b>Hallinta: tallennetut leikkaukset</b><span class="grow"></span><button data-a="refresh">Päivitä</button></div>'+(d.saves.length?'<ol style="list-style:none;padding:0;margin:8px 0">'+d.saves.map(v=>`<li data-f="${esc(v.file)}" style="padding:8px 0;border-top:1px solid var(--line)"><div class="lh"><b>${esc(v.who||'Nimetön')}</b><span class="grow">${v.submitted?'lähetetty':'luonnos'} · ${new Date(v.time).toLocaleString('fi-FI',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})} · ${v.count} lausetta · ${mmss(v.secs)}</span></div><div class="lh"><button data-a="open">Avaa</button><button data-a="link">Kopioi Resolve-linkki</button></div></li>`).join('')+'</ol>':'<p class="hint">Ei vielä tallennuksia.</p>')})
+   .catch(c=>{box.innerHTML='<p class="hint">Hallintanäkymää ei voitu avata'+(c===403?': avain ei kelpaa.':'.')+'</p>'});
+  box.addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const f=b.closest('li')?.dataset.f;
+    if(b.dataset.a==='refresh')load();
+    else if(b.dataset.a==='open')fetch(api('get',f)).then(r=>r.json()).then(r=>{sel=cleanSel(r.sel);paint();toast('Avattu: '+(r.who||'Nimetön'))});
+    else if(b.dataset.a==='link'){const u=new URL(api('leikkaus',f),location.href).href;const o=$('#out');o.value=u;o.style.display='block';try{await navigator.clipboard.writeText(u);toast('Resolve-linkki kopioitu')}catch(x){o.select();toast('Kopioi linkki laatikosta')}}});
+  load()}
+function ready(d){init(d);if(ADMIN){KEY+='-hallinta';sel=[];try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)sel=cleanSel(s.sel)}catch(e){}paint();adminMode()}else if(PID)serverMode();fromHash()}
 if(base)au.src=base+'audio.mp3';
-fetch(base+'data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(init)
+fetch(base+'data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(ready)
  .catch(()=>{$('#sheet').innerHTML=opener});
+window.addEventListener('hashchange',()=>{if(D)fromHash()});
 }
 </script>
 </body>
